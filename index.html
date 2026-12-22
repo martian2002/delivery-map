@@ -21,6 +21,20 @@
   .moving .pin { transform: translateY(-8px); }
   .me { position: absolute; right: 16px; bottom: 32px; z-index: 2; width: 48px; height: 48px; border: 0; border-radius: var(--radius); background: var(--bg); color: var(--text); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; }
   .me[disabled] { opacity: .5; }
+  .find { position: absolute; left: 12px; right: 12px; top: 12px; z-index: 3; }
+  .find form { display: flex; background: var(--bg); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .find input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; outline: none; }
+  .find input::placeholder { color: var(--muted); opacity: 1; }
+  .find input::-webkit-search-cancel-button { display: none; }
+  .find form:focus-within { outline: 2px solid var(--accent); }
+  .find form button { width: 48px; border: 0; background: none; color: var(--accent); display: grid; place-items: center; cursor: pointer; }
+  .find form button[disabled] { opacity: .4; }
+  .list { margin: 8px 0 0; padding: 0; list-style: none; max-height: min(320px, 45vh); overflow: auto; background: var(--bg); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .list:empty { display: none; }
+  .list li + li { border-top: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); }
+  .list button { width: 100%; min-height: 48px; padding: 8px 16px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .list small { display: block; color: var(--muted); font-size: 13px; }
+  .list p { margin: 0; padding: 12px 16px; color: var(--muted); }
   .bar { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
   .bar p { margin: 0 0 12px; color: var(--muted); text-align: center; }
   .ok { width: 100%; min-height: 48px; border: 0; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
@@ -32,6 +46,7 @@
 <body>
 <div class="view">
   <div id="map"></div>
+  <div class="find"><form id="find" role="search"><input id="q" type="search" enterkeyhint="search" autocomplete="off" maxlength="120"><button id="go" type="submit"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form><ul class="list" id="list" aria-live="polite"></ul></div>
   <svg class="pin" viewBox="0 0 40 48" aria-hidden="true"><path fill="currentColor" d="M20 1C10 1 3 8.3 3 17.6 3 29.5 20 46 20 46s17-16.5 17-28.4C37 8.3 30 1 20 1Z"/><circle cx="20" cy="17.5" r="6.5" fill="#fff"/></svg>
   <button class="me" id="me" type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 </div>
@@ -42,11 +57,12 @@
 (() => {
   const uz = new URLSearchParams(location.search).get('lang') === 'uz';
   const L10N = uz
-    ? { title: 'Yetkazib berish manzili', hint: 'Xaritani suring: belgi kerakli joyda tursin', far: 'Xaritani yaqinlashtiring — nuqta aniqroq boʻladi', ok: 'Shu yerga yetkazing', me: 'Mening joylashuvim', noMe: 'Joylashuv aniqlanmadi. Nuqtani xaritada tanlang', fail: 'Xarita ochilmadi. Internetni tekshiring yoki manzilni botga yozing', bot: 'Bu sahifani Telegram-bot tugmasi orqali oching' }
-    : { title: 'Адрес доставки', hint: 'Двигайте карту, чтобы метка встала на нужное место', far: 'Приблизьте карту — точка будет точнее', ok: 'Доставить сюда', me: 'Моё местоположение', noMe: 'Не удалось определить место. Выберите точку на карте', fail: 'Карта не загрузилась. Проверьте интернет или напишите адрес боту', bot: 'Откройте эту страницу кнопкой в Telegram-боте' };
+    ? { house: 'Bu uy topilmadi. Koʻchani tanlang va belgini uyga suring', q: 'Koʻcha, uy yoki moʻljal', go: 'Qidirish', wait: 'Qidirilmoqda…', none: 'Hech narsa topilmadi. Boshqacha yozib koʻring yoki xaritani suring', err: 'Qidiruv ishlamayapti. Nuqtani xaritada tanlang', title: 'Yetkazib berish manzili', hint: 'Xaritani suring: belgi kerakli joyda tursin', far: 'Xaritani yaqinlashtiring — nuqta aniqroq boʻladi', ok: 'Shu yerga yetkazing', me: 'Mening joylashuvim', noMe: 'Joylashuv aniqlanmadi. Nuqtani xaritada tanlang', fail: 'Xarita ochilmadi. Internetni tekshiring yoki manzilni botga yozing', bot: 'Bu sahifani Telegram-bot tugmasi orqali oching' }
+    : { house: 'Дом не нашли. Выберите улицу и подвиньте метку к дому', q: 'Улица, дом или ориентир', go: 'Найти', wait: 'Ищем…', none: 'Ничего не нашли. Попробуйте написать иначе или двигайте карту', err: 'Поиск не отвечает. Выберите точку на карте', title: 'Адрес доставки', hint: 'Двигайте карту, чтобы метка встала на нужное место', far: 'Приблизьте карту — точка будет точнее', ok: 'Доставить сюда', me: 'Моё местоположение', noMe: 'Не удалось определить место. Выберите точку на карте', fail: 'Карта не загрузилась. Проверьте интернет или напишите адрес боту', bot: 'Откройте эту страницу кнопкой в Telegram-боте' };
   const $ = id => document.getElementById(id), tg = window.Telegram && window.Telegram.WebApp;
   document.documentElement.lang = uz ? 'uz' : 'ru'; document.title = L10N.title;
   $('ok').textContent = L10N.ok; $('me').setAttribute('aria-label', L10N.me); $('hint').textContent = L10N.hint;
+  $('q').placeholder = L10N.q; $('q').setAttribute('aria-label', L10N.q); $('go').setAttribute('aria-label', L10N.go);
   if (tg) { tg.ready(); tg.expand(); if (tg.isVersionAtLeast && tg.isVersionAtLeast('7.7')) tg.disableVerticalSwipes(); } // иначе движение карты закрывает окно
   if (!window.L) { $('hint').textContent = L10N.fail; $('me').disabled = true; return; }
 
@@ -59,6 +75,52 @@
   map.on('movestart', () => document.body.classList.add('moving')).on('moveend', () => document.body.classList.remove('moving'));
   map.on('click', e => map.setView(e.latlng, Math.max(map.getZoom(), 17)));
   new ResizeObserver(() => map.invalidateSize()).observe($('map'));
+
+  // Поиск: Nominatim (OpenStreetMap). Только по кнопке или Enter — подсказки на каждую букву его правила запрещают.
+  const note = text => { const p = document.createElement('p'); p.textContent = text; const li = document.createElement('li'); li.append(p); $('list').replaceChildren(li); };
+  const clear = () => $('list').replaceChildren();
+  map.on('dragstart', () => { clear(); $('q').blur(); });
+  $('q').oninput = clear;
+  $('find').onsubmit = async e => {
+    e.preventDefault();
+    const q = $('q').value.trim(); if (q.length < 2 || $('go').disabled) return;
+    $('go').disabled = true; note(L10N.wait);
+    try {
+      // рядом с картой → та же улица без номера и слова «улица» → вся страна; не чаще запроса в секунду
+      const num = (/(\d+[\p{L}]?(?:[/-]\d+)*)(?:-?uy)?$/u.exec(q) || [])[1];
+      const street = num ? q.replace(/[\s,]+(?:д\.?\s*|дом\s+)?\d+\S*$/u, '').replace(/(^|\s)(?:улица|ул\.?|проспект|пр-т|просп\.?|k[oʻ'‘’]*chasi|shoh)(?=\s|$)/giu, ' ').trim() : '';
+      const c = map.getCenter(), box = [c.lng - .3, c.lat - .22, c.lng + .3, c.lat + .22].join();
+      let last = 0;
+      const ask = async (text, bounded) => {
+        await new Promise(r => setTimeout(r, Math.max(0, last + 1000 - Date.now()))); last = Date.now();
+        const p = new URLSearchParams({ q: text, format: 'jsonv2', limit: '6', countrycodes: 'uz', 'accept-language': uz ? 'uz,ru' : 'ru', viewbox: box, bounded });
+        const r = await fetch('https://nominatim.openstreetmap.org/search?' + p, { signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw new Error(r.status);
+        return r.json();
+      };
+      const hasNum = x => x.display_name.toLowerCase().split(/[\s,"]+|-(?=\d+(?:,|$))/).includes(num.toLowerCase());
+      let raw = await ask(q, 1);
+      const noHouse = !!num && !raw.some(hasNum);
+      if (noHouse && street.length > 2) raw = raw.concat(await ask(street, 1));
+      const near = raw.length > 0;
+      if (!near) raw = await ask(q, 0);
+      const seen = new Set();
+      const found = raw.map(x => {
+        const parts = x.display_name.split(',').map(s => s.trim()).filter(s => s && !/^\d{6}$/.test(s)).slice(0, -1);
+        const n = /^\d+\S{0,3}$/.test(parts[0]) && parts[1] ? 2 : 1; // «12, улица Бунёдкор» → «улица Бунёдкор, 12»
+        const head = n === 2 ? `${parts[1]}, ${parts[0]}` : parts[0], rest = parts.slice(n);
+        return { lat: +x.lat, lon: +x.lon, head, sub: (rest.length > 3 ? [rest[0], ...rest.slice(-2)] : rest).join(', ') };
+      }).filter(x => { const k = x.head + x.sub; return !seen.has(k) && seen.add(k); });
+      if (!found.length) return note(L10N.none);
+      $('list').replaceChildren(...found.map(x => {
+        const b = document.createElement('button'), s = document.createElement('small'); b.type = 'button'; b.append(x.head); s.textContent = x.sub; b.append(s);
+        b.onclick = () => { clear(); $('q').value = x.head; $('q').blur(); map.setView([x.lat, x.lon], 17, { animate: false }); };
+        const li = document.createElement('li'); li.append(b); return li;
+      }));
+      if (noHouse && near) { const li = document.createElement('li'), p = document.createElement('p'); p.textContent = L10N.house; li.append(p); $('list').prepend(li); }
+      $('q').blur();
+    } catch { note(L10N.err); } finally { $('go').disabled = false; }
+  };
 
   $('me').onclick = () => {
     if (!navigator.geolocation) { $('hint').textContent = L10N.noMe; return; }
